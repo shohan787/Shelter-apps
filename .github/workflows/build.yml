@@ -70,7 +70,15 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           [ -f gradlew ] && chmod +x gradlew
-          $GRADLE_CMD assembleDebug --no-daemon --stacktrace
+          $GRADLE_CMD assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Show error summary
+        if: failure()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          echo "########## আসল error ##########"
+          grep -n -B3 -A15 "What went wrong" build.log | head -60
+          grep -n -E "error:|Error:|FAILED|Could not|not found|Unresolved" build.log | head -30
 
       - uses: actions/upload-artifact@v4
         with:
