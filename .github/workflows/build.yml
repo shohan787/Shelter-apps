@@ -1,33 +1,48 @@
 name: Build APK
 on:
-  workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip source
-        run: unzip -q IsolateX-source.zip
+
+      # gradlew যে ফোল্ডারে আছে সেটা নিজে খুঁজে নেবে (রিপোর রুটে হোক বা Shelter/ ফোল্ডারে)
+      - name: Locate project directory
+        run: |
+          GRADLEW=$(find . -maxdepth 3 -name gradlew -not -path './.git/*' | head -n 1)
+          [ -z "$GRADLEW" ] && { echo "gradlew পাওয়া যায়নি!"; exit 1; }
+          DIR=$(dirname "$GRADLEW")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          echo "Project dir: $DIR"
+
+      # সাবমডিউল ফোল্ডার ফাঁকা থাকে, তাই আলাদা করে ক্লোন করতে হবে
       - name: Fetch SetupWizardLibrary
-        working-directory: Shelter
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           rm -rf libs/SetupWizardLibrary
+          mkdir -p libs
           git clone --depth 1 https://gitea.angry.im/PeterCxy/SetupWizardLibrary.git libs/SetupWizardLibrary
-      - uses: actions/setup-java@v4
+          ls libs/SetupWizardLibrary/library/standalone.gradle
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          build-root-directory: Shelter
+
+      - uses: gradle/actions/setup-gradle@v5
+
       - name: Build debug APK
-        working-directory: Shelter
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
       - uses: actions/upload-artifact@v4
         with:
           name: IsolateX-debug-apk
-          path: Shelter/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
