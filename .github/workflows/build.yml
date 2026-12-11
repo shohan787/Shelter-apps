@@ -11,16 +11,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # gradlew যে ফোল্ডারে আছে সেটা নিজে খুঁজে নেবে (রিপোর রুটে হোক বা Shelter/ ফোল্ডারে)
       - name: Locate project directory
         run: |
-          GRADLEW=$(find . -maxdepth 3 -name gradlew -not -path './.git/*' | head -n 1)
-          [ -z "$GRADLEW" ] && { echo "gradlew পাওয়া যায়নি!"; exit 1; }
-          DIR=$(dirname "$GRADLEW")
+          echo "=== রিপোর ফাইল তালিকা ==="
+          find . -maxdepth 4 -not -path './.git/*' | head -80
+          echo "========================"
+          SETTINGS=$(find . -name settings.gradle -not -path './.git/*' -not -path '*/libs/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle পাওয়া যায়নি!"; exit 1; fi
+          DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          if [ -f "$DIR/gradlew" ] && [ -f "$DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "gradlew/wrapper নেই, সরাসরি gradle ব্যবহার হবে"
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
           echo "Project dir: $DIR"
 
-      # সাবমডিউল ফোল্ডার ফাঁকা থাকে, তাই আলাদা করে ক্লোন করতে হবে
       - name: Fetch SetupWizardLibrary
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
@@ -35,12 +42,14 @@ jobs:
           java-version: 17
 
       - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 8.7
 
       - name: Build debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          [ -f gradlew ] && chmod +x gradlew
+          $GRADLE_CMD assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
