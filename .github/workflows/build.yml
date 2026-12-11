@@ -11,6 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # রিপোতে ZIP আপলোড করা থাকলে এখানে খুলে নেওয়া হবে
+      - name: Unzip source
+        run: |
+          for z in *.zip; do
+            [ -f "$z" ] && unzip -q -o "$z" -d extracted && echo "খোলা হয়েছে: $z"
+          done
+          true
+
       - name: Locate project directory
         run: |
           echo "=== রিপোর ফাইল তালিকা ==="
