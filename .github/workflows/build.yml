@@ -54,6 +54,10 @@ jobs:
           if ! grep -q "namespace" standalone.gradle; then
             printf "\nandroid {\n    namespace '%s'\n}\n" "$PKG" >> standalone.gradle
           fi
+          # manifest থেকে package অ্যাট্রিবিউট মুছে ফেলা (নতুন AGP-তে নিষিদ্ধ)
+          find . -name AndroidManifest.xml -exec sed -i -E 's/[[:space:]]*package="[^"]*"//' {} +
+          echo "=== library manifest ==="
+          find . -name AndroidManifest.xml -exec head -n 5 {} +
           echo "=== standalone.gradle ==="
           cat standalone.gradle
 
