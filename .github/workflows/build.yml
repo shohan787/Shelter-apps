@@ -48,7 +48,7 @@ jobs:
       - name: Patch SetupWizardLibrary namespace
         working-directory: ${{ env.PROJECT_DIR }}/libs/SetupWizardLibrary/library
         run: |
-          PKG=$(grep -rhoE --include=AndroidManifest.xml 'package="[^"]+"' . | head -n 1 | cut -d'"' -f2)
+          PKG=$(grep -hoE 'package="[^"]+"' main/AndroidManifest.xml 2>/dev/null | head -n 1 | cut -d'"' -f2)
           PKG=${PKG:-com.android.setupwizardlib}
           echo "namespace = $PKG"
           if ! grep -q "namespace" standalone.gradle; then
