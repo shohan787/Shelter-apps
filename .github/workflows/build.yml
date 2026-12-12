@@ -1,27 +1,89 @@
-name: Build APK from ZIP
+name: Build APK
 on:
+  push:
+    branches: [main, master]
+  pull_request:
   workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      # শুধু IsolateX-fixed.zip খোলা হবে (পুরনো ফাইলের সাথে মিশবে না)
       - name: Unzip source
         run: |
-          unzip -q IsolateX-fixed.zip -d src
-          chmod +x src/Shelter/gradlew
-      - name: Fetch SetupWizardLibrary
+          rm -rf extracted
+          unzip -q IsolateX-fixed.zip -d extracted
+
+      - name: Locate project directory
         run: |
-          rm -rf src/Shelter/libs/SetupWizardLibrary
-          git clone --depth 1 https://gitea.angry.im/PeterCxy/SetupWizardLibrary.git src/Shelter/libs/SetupWizardLibrary
-      - uses: actions/setup-java@v4
+          echo "=== রিপোর ফাইল তালিকা ==="
+          find . -maxdepth 4 -not -path './.git/*' | head -80
+          echo "========================"
+          SETTINGS=$(find . -name settings.gradle -not -path './.git/*' -not -path '*/libs/*' | head -n 1)
+          if [ -z "$SETTINGS" ]; then echo "settings.gradle পাওয়া যায়নি!"; exit 1; fi
+          DIR=$(dirname "$SETTINGS")
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
+          if [ -f "$DIR/gradlew" ] && [ -f "$DIR/gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "GRADLE_CMD=./gradlew" >> "$GITHUB_ENV"
+          else
+            echo "gradlew/wrapper নেই, সরাসরি gradle ব্যবহার হবে"
+            echo "GRADLE_CMD=gradle" >> "$GITHUB_ENV"
+          fi
+          echo "Project dir: $DIR"
+
+      - name: Fetch SetupWizardLibrary
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          rm -rf libs/SetupWizardLibrary
+          mkdir -p libs
+          git clone --depth 1 https://gitea.angry.im/PeterCxy/SetupWizardLibrary.git libs/SetupWizardLibrary
+          ls libs/SetupWizardLibrary/library/standalone.gradle
+
+      # নতুন AGP-তে namespace লাগে; পুরনো লাইব্রেরির manifest থেকে package নিয়ে বসিয়ে দেওয়া হচ্ছে
+      - name: Patch SetupWizardLibrary namespace
+        working-directory: ${{ env.PROJECT_DIR }}/libs/SetupWizardLibrary/library
+        run: |
+          PKG=$(grep -hoE 'package="[^"]+"' main/AndroidManifest.xml 2>/dev/null | head -n 1 | cut -d'"' -f2)
+          PKG=${PKG:-com.android.setupwizardlib}
+          echo "namespace = $PKG"
+          if ! grep -q "namespace" standalone.gradle; then
+            printf "\nandroid {\n    namespace '%s'\n}\n" "$PKG" >> standalone.gradle
+          fi
+          # manifest থেকে package অ্যাট্রিবিউট মুছে ফেলা (নতুন AGP-তে নিষিদ্ধ)
+          find . -name AndroidManifest.xml -exec sed -i -E 's/[[:space:]]*package="[^"]*"//' {} +
+          echo "=== library manifest ==="
+          find . -name AndroidManifest.xml -exec head -n 5 {} +
+          echo "=== standalone.gradle ==="
+          cat standalone.gradle
+
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: 8.7
+
       - name: Build debug APK
-        working-directory: src/Shelter
-        run: ./gradlew assembleDebug --no-daemon
+        shell: bash
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          [ -f gradlew ] && chmod +x gradlew
+          $GRADLE_CMD assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+
+      - name: Show error summary
+        if: failure()
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          echo "########## আসল error ##########"
+          grep -n -B3 -A15 "What went wrong" build.log | head -60
+          grep -n -E "error:|Error:|FAILED|Could not|not found|Unresolved" build.log | head -30
+
       - uses: actions/upload-artifact@v4
         with:
           name: IsolateX-debug-apk
-          path: src/Shelter/app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
