@@ -11,18 +11,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # শুধু IsolateX-fixed.zip খোলা হবে (পুরনো ফাইলের সাথে মিশবে না)
+      # নতুন UI-এর জিপ (IsolateX-new-ui.zip) আগে খোঁজা হবে; না পেলে পুরনো IsolateX-fixed.zip
       - name: Unzip source
         run: |
+          ZIP=""
+          for f in IsolateX-new-ui.zip IsolateX-fixed.zip; do
+            if [ -f "$f" ]; then ZIP="$f"; break; fi
+          done
+          if [ -z "$ZIP" ]; then
+            echo "রিপোর রুটে IsolateX-new-ui.zip (বা IsolateX-fixed.zip) পাওয়া যায়নি!"
+            ls -la
+            exit 1
+          fi
+          echo "ব্যবহার হচ্ছে: $ZIP"
           rm -rf extracted
-          unzip -q IsolateX-fixed.zip -d extracted
+          unzip -q "$ZIP" -d extracted
 
       - name: Locate project directory
         run: |
           echo "=== রিপোর ফাইল তালিকা ==="
           find . -maxdepth 4 -not -path './.git/*' | head -80
           echo "========================"
-          SETTINGS=$(find . -name settings.gradle -not -path './.git/*' -not -path '*/libs/*' | head -n 1)
+          SETTINGS=$(find ./extracted -name settings.gradle -not -path '*/libs/*' | head -n 1)
           if [ -z "$SETTINGS" ]; then echo "settings.gradle পাওয়া যায়নি!"; exit 1; fi
           DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
@@ -73,6 +83,7 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           [ -f gradlew ] && chmod +x gradlew
+          set -o pipefail
           $GRADLE_CMD assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
 
       - name: Show error summary
@@ -80,10 +91,12 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           echo "########## আসল error ##########"
-          grep -n -B3 -A15 "What went wrong" build.log | head -60
-          grep -n -E "error:|Error:|FAILED|Could not|not found|Unresolved" build.log | head -30
+          grep -n -B3 -A15 "What went wrong" build.log | head -80
+          echo "########## কোড/রিসোর্স error (ফাইল ও লাইনসহ) ##########"
+          grep -n -E "error:|Error:|FAILED|Could not|not found|Unresolved|AAPT" build.log | head -60
 
       - uses: actions/upload-artifact@v4
         with:
           name: IsolateX-debug-apk
           path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
