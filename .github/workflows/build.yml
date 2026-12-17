@@ -11,15 +11,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # নতুন UI-এর জিপ (IsolateX-new-ui.zip) আগে খোঁজা হবে; না পেলে পুরনো IsolateX-fixed.zip
+      # সংশোধিত জিপ (IsolateX-fixed.zip) আগে খোঁজা হবে; না পেলে IsolateX-new-ui.zip
       - name: Unzip source
         run: |
           ZIP=""
-          for f in IsolateX-new-ui.zip IsolateX-fixed.zip; do
+          for f in IsolateX-fixed.zip IsolateX-new-ui.zip; do
             if [ -f "$f" ]; then ZIP="$f"; break; fi
           done
           if [ -z "$ZIP" ]; then
-            echo "রিপোর রুটে IsolateX-new-ui.zip (বা IsolateX-fixed.zip) পাওয়া যায়নি!"
+            echo "রিপোর রুটে IsolateX-fixed.zip (বা IsolateX-new-ui.zip) পাওয়া যায়নি!"
             ls -la
             exit 1
           fi
